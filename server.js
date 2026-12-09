@@ -1,14 +1,20 @@
-// سرور بازی فرزند پارس: دو اتاق ۷ نفره (room1 و room2)
 const express = require('express');
 const http = require('http');
 const path = require('path');
+const fs = require('fs');
 const { WebSocketServer } = require('ws');
 
 const MAX = 7;
 const rooms = { room1: new Map(), room2: new Map() };
 const app = express();
-app.use(express.static(path.join(__dirname, 'public')));
+const pub = path.join(__dirname, 'public');
+app.use(express.static(pub));
 app.get('/health', (req, res) => res.send('ok'));
+app.get('/', (req, res) => {
+  const f = path.join(pub, 'index.html');
+  if (fs.existsSync(f)) res.sendFile(f);
+  else res.send('server ok - public/index.html not found');
+});
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server });
 
@@ -49,7 +55,6 @@ wss.on('connection', (ws) => {
   });
 });
 
-// قطع‌شدن‌های بی‌صدا رو پاک می‌کنه
 setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 15000);
 
 server.listen(process.env.PORT || 3000, () => console.log('Pars server up'));
