@@ -1,0 +1,596 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>فتح زمین</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:Tahoma,sans-serif;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{height:100%;overflow:hidden;background:#0d2438;color:#fff}
+canvas{position:fixed;inset:0;touch-action:none;width:100%;height:100%}
+button,input,select{font-size:15px;border:0;border-radius:10px;padding:10px 12px;background:#2c4a66;color:#fff}
+input{user-select:text;background:#fff;color:#000;text-align:center}
+button.go{background:#1f9d55}button.bad{background:#b83232}button:disabled{opacity:.4}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;background:#0d2438;z-index:5;overflow:auto}
+.screen>input,.screen>button,.screen>select{width:100%;max-width:320px}
+.hide{display:none!important}
+#top{position:fixed;top:0;left:0;right:0;background:#000a;padding:6px 10px;font-size:13px;display:flex;justify-content:space-between;z-index:2}
+#board{position:fixed;top:34px;right:6px;background:#0008;border-radius:8px;padding:5px 8px;font-size:11px;z-index:2;pointer-events:none}
+#log{position:fixed;top:34px;left:6px;max-width:55%;font-size:11px;z-index:2;pointer-events:none}
+#log div{background:#000a;border-radius:6px;padding:3px 7px;margin-bottom:3px}
+#bottom{position:fixed;bottom:0;left:0;right:0;background:#000b;padding:6px 8px;z-index:2}
+.row{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap}
+#bottom button{font-size:12px;padding:8px}
+#bottom button.on{background:#d68910}
+#pct{flex:1}
+#sheet,#asks{position:fixed;left:8px;right:8px;z-index:3}
+#sheet{bottom:104px;background:#132f47;border-radius:14px;padding:10px;text-align:center}
+#asks{top:40%}
+#asks div{background:#132f47;border-radius:12px;padding:10px;margin-top:6px;text-align:center}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="menu" class="screen">
+  <h1>⚔️ فتح زمین</h1>
+  <input id="name" placeholder="اسمت" maxlength="12">
+  <select id="bots"><option value="3">۳ بات</option><option value="6" selected>۶ بات</option><option value="10">۱۰ بات</option><option value="0">بدون بات</option></select>
+  <select id="diff"><option value="0">آسون</option><option value="1" selected>معمولی</option><option value="2">سخت</option></select>
+  <select id="map"><option value="world">🌍 نقشه‌ی جهان</option><option value="asia">🌏 آسیا</option><option value="iran" selected>🇮🇷 ایران و همسایه‌ها</option><option value="random">🎲 تصادفی</option></select>
+  <select id="start"><option value="real">شروع با کشورهای واقعی</option><option value="spot">شروع از یه نقطه‌ی کوچیک</option></select>
+  <button class="go" id="bHost">ساختن اتاق (با دوستان)</button>
+  <input id="code" placeholder="کد اتاق" maxlength="5" inputmode="numeric">
+  <button id="bJoin">ورود به اتاق</button>
+  <button id="bSolo">تمرین تکی</button>
+  <p id="msg"></p>
+</div>
+
+<div id="lobby" class="screen hide">
+  <h2>کد اتاق</h2><h1 id="roomCode"></h1>
+  <p>این کد رو برای دوستات بفرست</p>
+  <div id="members"></div>
+  <button class="go" id="bStart">شروع بازی</button>
+  <p id="lmsg"></p>
+</div>
+
+<div id="hud" class="hide">
+  <div id="top"></div><div id="board"></div><div id="log"></div><div id="asks"></div>
+  <div id="sheet" class="hide"></div>
+  <div id="bottom">
+    <div class="row"><span id="pctL">۳۰٪</span><input type="range" id="pct" min="5" max="100" value="30"></div>
+    <div class="row" id="tools"></div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+let W=90,H=130,N=W*H;const MAXH=6;
+const COL=['#e74c3c','#3498db','#2ecc71','#f1c40f','#9b59b6','#e67e22','#1abc9c','#fd79a8','#a3cb38','#95a5a6','#d35400','#6c5ce7','#00cec9','#b2bec3','#c0392b','#74b9ff'];
+const COST={city:300,mine:250,fort:200,sam:600,silo:900,port:350,ship:400,atom:700,hydro:2200};
+const ICON={city:'🏙️',mine:'🏭',fort:'🏰',sam:'📡',silo:'🚀',port:'⚓'};
+const FA={city:'شهر',mine:'کارخانه',fort:'قلعه',sam:'پدافند',silo:'سیلو',port:'بندر',atom:'بمب اتم',hydro:'بمب هیدروژنی'};
+const $=id=>document.getElementById(id);
+const fa=n=>Math.floor(n).toLocaleString('fa-IR');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+
+let terr,own=new Uint8Array(N),players=[],builds={},fx=[],me=1,isHost=true,running=false,winner=0;
+let attacks=[],boats=[],missiles=[],changed=new Set(),events=[],peer=null,conns={},hostConn=null,diff=1,landCount=1,tick=0,lines=[],ships=[],dirty=true,starting=false;
+
+function rng(s){return()=>{s=(s*16807)%2147483647;return s/2147483647}}
+function noise(s,g){const r=rng(s),a=[];for(let i=0;i<997;i++)a.push(r());
+  return(x,y)=>{const u=x/g,v=y/g,ix=u|0,iy=v|0,dx=u-ix,dy=v-iy,q=(i,j)=>a[(i+j*57)%997];
+    return(q(ix,iy)*(1-dx)+q(ix+1,iy)*dx)*(1-dy)+(q(ix,iy+1)*(1-dx)+q(ix+1,iy+1)*dx)*dy}}
+const MAPS={world:{b:[-170,-56,180,76],w:250,h:115},asia:{b:[25,-11,150,58],w:200,h:125},iran:{b:[40,22,66,42],w:150,h:136}};
+const NAMES={Iran:'ایران',Iraq:'عراق',Turkey:'ترکیه',Afghanistan:'افغانستان',Pakistan:'پاکستان',Turkmenistan:'ترکمنستان',Azerbaijan:'آذربایجان',Armenia:'ارمنستان','Saudi Arabia':'عربستان',Oman:'عمان',Kuwait:'کویت',Qatar:'قطر','United Arab Emirates':'امارات',Syria:'سوریه',Uzbekistan:'ازبکستان',Georgia:'گرجستان',Russia:'روسیه',China:'چین',India:'هند',Kazakhstan:'قزاقستان',Mongolia:'مغولستان',Indonesia:'اندونزی',Japan:'ژاپن',Myanmar:'میانمار',Thailand:'تایلند',Yemen:'یمن',Egypt:'مصر',Jordan:'اردن','United States of America':'آمریکا',Canada:'کانادا',Brazil:'برزیل',Australia:'استرالیا',Argentina:'آرژانتین',Algeria:'الجزایر','Dem. Rep. Congo':'کنگو',Mexico:'مکزیک',Sudan:'سودان',Libya:'لیبی',Peru:'پرو',Chad:'چاد',Niger:'نیجر',Angola:'آنگولا',Mali:'مالی','South Africa':'آفریقای جنوبی',Colombia:'کلمبیا',Ethiopia:'اتیوپی',Greenland:'گرینلند',France:'فرانسه',Germany:'آلمان',Ukraine:'اوکراین',Spain:'اسپانیا',Vietnam:'ویتنام',Malaysia:'مالزی'};
+let atlas=null;
+async function loadAtlas(){
+  if(atlas)return atlas;
+  for(const u of['https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-50m.json','https://unpkg.com/world-atlas@2.0.2/countries-50m.json']){
+    try{const r=await fetch(u);if(r.ok)return atlas=decode(await r.json())}catch(e){}
+  }
+  throw Error('atlas');
+}
+function decode(t){
+  const{scale,translate}=t.transform;
+  const arcs=t.arcs.map(a=>{let x=0,y=0;return a.map(p=>{x+=p[0];y+=p[1];return[x*scale[0]+translate[0],y*scale[1]+translate[1]]})});
+  const ring=ids=>{const o=[];for(const k of ids){const a=k<0?arcs[~k].slice().reverse():arcs[k];o.push(...(o.length?a.slice(1):a))}return o};
+  return t.objects.countries.geometries.filter(g=>g.arcs&&g.properties.name!=='Antarctica').map(g=>({
+    name:g.properties.name,
+    rings:(g.type==='Polygon'?[g.arcs]:g.arcs).flat().map(ring)
+  }));
+}
+let ctry=null,names=[];
+async function buildMap(kind){
+  const seed=1+Math.floor(Math.random()*1e6),mount=noise(seed+7,9);
+  lines=[];names=[''];
+  if(kind==='random'){
+    W=110;H=160;N=W*H;terr=new Uint8Array(N);ctry=new Uint16Array(N);
+    const a=noise(seed,27),b=noise(seed+1,11);
+    for(let i=0;i<N;i++){const x=i%W,y=i/W|0;terr[i]=a(x,y)*.7+b(x,y)*.3<.4?0:(mount(x,y)>.72?2:1)}
+    return;
+  }
+  const list=await loadAtlas(),m=MAPS[kind],[x0,y0,x1,y1]=m.b;
+  W=m.w;H=m.h;N=W*H;terr=new Uint8Array(N);ctry=new Uint16Array(N);
+  for(const c of list){
+    const rings=c.rings.map(r=>r.map(([lon,lat])=>[(lon-x0)/(x1-x0)*W,(y1-lat)/(y1-y0)*H]));
+    if(!rings.some(r=>r.some(([x,y])=>x>=0&&x<W&&y>=0&&y<H)))continue;
+    const id=names.push(NAMES[c.name]||c.name)-1;
+    for(let y=0;y<H;y++){
+      const cut=[],cy=y+.5;
+      for(const r of rings)for(let k=1;k<r.length;k++){const[ax,ay]=r[k-1],[bx,by]=r[k];if((ay>cy)!==(by>cy))cut.push(ax+(cy-ay)/(by-ay)*(bx-ax))}
+      cut.sort((p,q)=>p-q);
+      for(let k=0;k+1<cut.length;k+=2)for(let x=Math.max(0,Math.ceil(cut[k]-.5));x<Math.min(W,cut[k+1]-.5);x++){
+        const i=y*W+x;terr[i]=mount(x,y)>.72?2:1;ctry[i]=id;
+      }
+    }
+    for(const r of rings){
+      const o=[];let lx=-9,ly=-9;
+      r.forEach(([x,y],k)=>{if(k===r.length-1||Math.hypot(x-lx,y-ly)>.35){o.push(Math.round(x*10)/10,Math.round(y*10)/10);lx=x;ly=y}});
+      if(o.length>5)lines.push(o);
+    }
+  }
+}
+function nb(i){const x=i%W,o=[];if(x>0)o.push(i-1);if(x<W-1)o.push(i+1);if(i>=W)o.push(i-W);if(i<N-W)o.push(i+W);return o}
+const dist=(a,b)=>Math.hypot(a%W-b%W,(a/W|0)-(b/W|0));
+const P=id=>players[id-1];
+const allied=(a,b)=>a&&b&&P(a).allies.includes(b);
+function setOwn(i,o){
+  dirty=true;
+  const old=own[i];if(old===o)return;
+  if(old)P(old).tiles--;if(o)P(o).tiles++;
+  own[i]=o;changed.add(i);
+}
+const count=(id,t)=>Object.entries(builds).filter(([i,b])=>b===t&&own[i]===id).length;
+const maxTroops=p=>800+p.tiles*9+count(p.id,'city')*2500;
+function note(text,to){events.push({text,to})}
+
+/* ---------- قوانین (فقط روی گوشی میزبان) ---------- */
+function addPlayer(name,bot){
+  const p={id:players.length+1,name,bot,troops:600,gold:200,tiles:0,allies:[],asked:[],traitor:0,dead:false};
+  players.push(p);return p;
+}
+function startGame(humans,bots,real){
+  own=new Uint8Array(N);builds={};attacks=[];boats=[];missiles=[];ships=[];fx=[];winner=0;tick=0;changed.clear();
+  players=[];humans.forEach(n=>addPlayer(n,false));
+  for(let i=0;i<bots&&players.length<16;i++)addPlayer('بات '+fa(i+1),true);
+  landCount=Math.max(1,terr.reduce((s,t)=>s+(t>0),0));
+  const size=names.map(()=>0);for(let i=0;i<N;i++)if(ctry[i])size[ctry[i]]++;
+  const big=size.map((n,id)=>id).filter(id=>size[id]>25).sort((a,b)=>size[b]-size[a]);
+  const iran=names.indexOf('ایران');
+  if(big.includes(iran)){big.splice(big.indexOf(iran),1);big.unshift(iran)}
+  const spots=[];
+  for(const p of players){
+    const c=real?big[p.id-1]:undefined;
+    if(c!==undefined){
+      for(let j=0;j<N;j++)if(ctry[j]===c&&!own[j])setOwn(j,p.id);
+      if(p.bot)p.name=names[c];else p.name+=' ('+names[c]+')';
+      p.troops=1500;continue;
+    }
+    let best=-1,score=-1;
+    for(let k=0;k<1500;k++){const i=Math.random()*N|0;if(!terr[i]||own[i])continue;
+      const d=spots.length?Math.min(...spots.map(s=>dist(s,i))):999;if(d>score){score=d;best=i}}
+    if(best<0)continue;
+    spots.push(best);
+    for(let j=0;j<N;j++)if(terr[j]&&!own[j]&&dist(j,best)<=3.5)setOwn(j,p.id);
+  }
+  for(const p of players)if(!p.tiles)p.dead=true;
+}
+function borderOf(id,target){
+  const s=[];
+  for(let i=0;i<N;i++)if(own[i]===target&&terr[i]&&nb(i).some(n=>own[n]===id))s.push(i);
+  return s;
+}
+const coastal=i=>terr[i]>0&&nb(i).some(n=>!terr[n]);
+function seaPath(starts,goal){
+  const prev=new Int32Array(N).fill(-2),q=[];
+  for(const s of starts)if(!terr[s]&&prev[s]===-2){prev[s]=-1;q.push(s)}
+  for(let h=0;h<q.length;h++){
+    const i=q[h];
+    if(goal(i)){const path=[];for(let j=i;j>=0;j=prev[j])path.push(j);return path}
+    for(const n of nb(i))if(!terr[n]&&prev[n]===-2){prev[n]=i;q.push(n)}
+  }
+  return null;
+}
+const enemy=(a,b)=>a&&b&&a!==b&&!allied(a,b);
+function nearestPort(id,i){
+  const l=Object.keys(builds).map(Number).filter(j=>builds[j]==='port'&&own[j]===id);
+  return l.length?l.reduce((m,j)=>dist(j,i)<dist(m,i)?j:m):null;
+}
+function sail(s,i){
+  const path=seaPath([s.i],j=>j===i);
+  if(path){path.reverse();path.shift();s.path=path}
+  return !!path;
+}
+function navy(){
+  for(const s of ships){
+    if(s.path.length&&tick%2===0)s.i=s.path.shift();
+    if(tick%6)continue;
+    const boat=boats.find(b=>enemy(s.from,b.from)&&dist(b.path[b.k],s.i)<7);
+    if(boat){boats.splice(boats.indexOf(boat),1);fx.push({i:boat.path[boat.k],r:2,t:6});note('🚢 کشتی نیروبرت غرق شد',boat.from);continue}
+    const foe=ships.find(o=>o.hp>0&&enemy(s.from,o.from)&&dist(o.i,s.i)<8);
+    if(foe){foe.hp-=10;fx.push({i:foe.i,r:1,t:3});continue}
+    for(let k=0;k<12;k++){
+      const x=s.i%W+(Math.random()*11|0)-5,y=(s.i/W|0)+(Math.random()*11|0)-5,j=y*W+x;
+      if(x>=0&&y>=0&&x<W&&y<H&&enemy(s.from,own[j])){P(own[j]).troops*=.995;fx.push({i:j,r:1,t:3});break}
+    }
+    const port=nearestPort(s.from,s.i);
+    if(port!==null&&dist(port,s.i)<5)s.hp=Math.min(100,s.hp+3);
+  }
+  ships=ships.filter(s=>s.hp>0&&!P(s.from).dead);
+}
+function kill(id){
+  const l=P(id);l.dead=true;l.troops=0;l.gold=0;
+  for(const x of players){x.allies=x.allies.filter(a=>a!==id);x.asked=x.asked.filter(a=>a!==id)}
+  note('💀 '+l.name+' حذف شد');
+}
+function act(id,a){
+  const p=P(id);if(!p||p.dead||winner||!a)return;
+  const i=a.i,okTile=Number.isInteger(i)&&i>=0&&i<N;
+  const q=Number.isInteger(a.p)?P(a.p):null;
+  if(a.k==='attack'&&okTile&&terr[i]){
+    const t=own[i];if(t===id)return;
+    if(allied(id,t))return note('اول باید اتحاد رو بشکنی',id);
+    const amount=p.troops*Math.min(1,Math.max(.05,+a.pct||.3));if(amount<10)return;
+    if(borderOf(id,t).length){
+      p.troops-=amount;
+      const old=attacks.find(x=>x.from===id&&x.to===t);
+      if(old)old.troops+=amount;else attacks.push({from:id,to:t,troops:amount});
+      if(t)note('⚔️ '+p.name+' بهت حمله کرد',t);
+    }else{
+      if(!coastal(i))return note('برای کشتی روی ساحل بزن',id);
+      if(boats.filter(b=>b.from===id).length>=3)return note('حداکثر ۳ کشتی نیروبر',id);
+      const path=seaPath(nb(i),j=>nb(j).some(n=>own[n]===id));
+      if(!path)return note('از ساحل تو راه دریایی به اونجا نیست',id);
+      p.troops-=amount;boats.push({from:id,i,troops:amount,path,k:0});
+    }
+  }else if(a.k==='build'&&okTile&&ICON[a.b]){
+    let i=a.i;
+    if(a.b==='port'&&!coastal(i)){
+      for(let j=0;j<N;j++)if(own[j]===id&&coastal(j)&&dist(j,a.i)<=6&&(!coastal(i)||dist(j,a.i)<dist(i,a.i)))i=j;
+      if(!coastal(i))return note('بندر باید لب دریا باشه',id);
+    }
+    if(own[i]!==id)return note('فقط توی زمین خودت',id);
+    if(Object.keys(builds).some(j=>dist(+j,i)<3))return note('خیلی نزدیک یه ساختمون دیگه‌ست',id);
+    if(p.gold<COST[a.b])return note('سکه کافی نیست',id);
+    p.gold-=COST[a.b];builds[i]=a.b;
+  }else if(a.k==='ship'&&okTile){
+    if(terr[i])return note('روی دریا بزن',id);
+    if(nearestPort(id,i)===null)return note('اول بندر بساز',id);
+    if(ships.filter(s=>s.from===id).length>=6)return note('حداکثر ۶ کشتی جنگی',id);
+    if(p.gold<COST.ship)return note('سکه کافی نیست',id);
+    const port=nearestPort(id,i),s={from:id,i:nb(port).find(n=>!terr[n]),hp:100,path:[]};
+    if(!sail(s,i))return note('از بندرت راهی به اون دریا نیست',id);
+    p.gold-=COST.ship;ships.push(s);
+  }else if(a.k==='fleet'&&okTile){
+    if(terr[i])return note('روی دریا بزن',id);
+    const mine=ships.filter(s=>s.from===id);
+    if(!mine.length)return note('کشتی جنگی نداری',id);
+    mine.forEach(s=>sail(s,i));
+  }else if(a.k==='nuke'&&okTile&&(a.b==='atom'||a.b==='hydro')){
+    const silos=Object.keys(builds).map(Number).filter(j=>builds[j]==='silo'&&own[j]===id);
+    if(!silos.length)return note('اول سیلو بساز',id);
+    if(p.gold<COST[a.b])return note('سکه کافی نیست',id);
+    if(allied(id,own[i]))return note('به متحد بمب نمی‌زنن!',id);
+    p.gold-=COST[a.b];
+    const s=silos.reduce((m,j)=>dist(j,i)<dist(m,i)?j:m);
+    missiles.push({from:id,s,i,type:a.b,t:0,len:Math.max(20,dist(s,i)/.7)});
+    note('☢️ '+p.name+' موشک شلیک کرد!');
+  }else if(q&&q!==p&&!q.dead){
+    if(a.k==='ally'){
+      if(allied(id,q.id))return;
+      if(p.asked.includes(q.id)){
+        p.asked=p.asked.filter(x=>x!==q.id);q.asked=q.asked.filter(x=>x!==id);
+        p.allies.push(q.id);q.allies.push(id);
+        attacks=attacks.filter(x=>{const hit=(x.from===id&&x.to===q.id)||(x.from===q.id&&x.to===id);if(hit)P(x.from).troops+=x.troops;return!hit});
+        note('🤝 '+p.name+' و '+q.name+' متحد شدن');
+      }else if(!q.asked.includes(id)){q.asked.push(id);note('درخواست اتحاد فرستاده شد',id)}
+    }else if(a.k==='reject'){p.asked=p.asked.filter(x=>x!==q.id);note(p.name+' اتحاد رو رد کرد',q.id)}
+    else if(a.k==='break'&&allied(id,q.id)){
+      p.allies=p.allies.filter(x=>x!==q.id);q.allies=q.allies.filter(x=>x!==id);
+      p.traitor=300;note('🗡️ '+p.name+' به '+q.name+' خیانت کرد!');
+    }else if(a.k==='give'&&allied(id,q.id)){
+      const key=a.what==='gold'?'gold':'troops',v=p[key]*.25;p[key]-=v;q[key]+=v;
+      note('🎁 '+p.name+' '+fa(v)+(key==='gold'?' سکه':' سرباز')+' فرستاد',q.id);
+    }else if(a.k==='emoji'&&['👍','😂','😡','🙏','👋','💀'].includes(a.e))note(p.name+': '+a.e,q.id);
+  }
+}
+function conquer(from,i){
+  const old=own[i];if(old){const g=P(old).gold;setOwn(i,from);if(!P(old).tiles){P(from).gold+=g;kill(old)}}else setOwn(i,from);
+}
+function step(){
+  if(winner)return;tick++;
+  for(const p of players){
+    if(p.dead)continue;
+    if(p.traitor)p.traitor--;
+    const max=maxTroops(p),r=p.troops/max;
+    p.troops=Math.min(Math.max(p.troops,max),p.troops+(12+p.troops*.025)*.4*Math.max(0,1-r)*(p.bot?[.7,1,1.3][diff]:1));
+    p.gold+=.4+p.tiles*.0008+count(p.id,'mine')*2+count(p.id,'port')*1.5;
+    if(p.bot&&(tick+p.id*7)%[60,35,20][diff]===0)think(p);
+  }
+  if(attacks.length){
+    const fronts=new Map(attacks.map(a=>[a.from*32+a.to,[]]));
+    for(let i=0;i<N;i++){
+      if(!terr[i])continue;
+      const t=own[i],ns=nb(i);
+      for(const n of ns){const f=own[n];if(f&&f!==t){const l=fronts.get(f*32+t);if(l&&l[l.length-1]?.i!==i)l.push({i,s:ns.filter(m=>own[m]===f).length+Math.random()*1.5})}}
+    }
+    for(const a of attacks){
+      const p=P(a.from);
+      if(p.dead||allied(a.from,a.to)){a.troops=0;continue}
+      const border=fronts.get(a.from*32+a.to).filter(c=>own[c.i]===a.to);
+      if(!border.length){p.troops+=a.troops;a.troops=0;continue}
+      border.sort((x,y)=>y.s-x.s);
+      let n=Math.ceil(border.length*.16)+1;
+      for(const{i}of border){
+        if(n--<=0||a.troops<=0)break;
+        const d=a.to?P(a.to):null;
+        let cost=terr[i]===2?7:3.5;
+        if(d){
+          const dens=d.troops/Math.max(1,d.tiles);
+          let c=2+dens*.8;
+          if(d.traitor)c*=.5;
+          if(Object.entries(builds).some(([j,b])=>b==='fort'&&own[j]===d.id&&dist(+j,i)<12))c*=3;
+          cost+=c;d.troops=Math.max(0,d.troops-dens*.6);
+        }
+        if(a.troops<cost){a.troops=0;break}
+        a.troops-=cost;conquer(a.from,i);
+      }
+    }
+    attacks=attacks.filter(a=>a.troops>1);
+  }
+  boats=boats.filter(b=>{
+    if(++b.k<b.path.length)return true;
+    const p=P(b.from),t=own[b.i];
+    if(p.dead)return false;
+    if(t===b.from||allied(b.from,t)){p.troops+=b.troops;return false}
+    const cost=10+(t?P(t).troops/Math.max(1,P(t).tiles)*3:0);
+    if(b.troops>cost){conquer(b.from,b.i);attacks.push({from:b.from,to:t,troops:b.troops-cost})}
+    return false;
+  });
+  navy();
+  missiles=missiles.filter(m=>{
+    if(++m.t<m.len)return true;
+    const sam=Object.keys(builds).map(Number).find(j=>builds[j]==='sam'&&enemy(own[j],m.from)&&dist(j,m.i)<18);
+    if(sam!==undefined&&Math.random()<(m.type==='atom'?.8:.5)){note('📡 پدافند موشک رو زد!');return false}
+    const R=m.type==='atom'?6:13,hit={};
+    for(let j=0;j<N;j++)if(dist(j,m.i)<=R){delete builds[j];const o=own[j];if(o)hit[o]=(hit[o]||0)+1}
+    for(const o in hit){const d=P(+o);d.troops*=Math.max(.2,1-hit[o]/Math.max(1,d.tiles))}
+    for(let j=0;j<N;j++)if(own[j]&&dist(j,m.i)<=R){const o=own[j];setOwn(j,0);if(!P(o).tiles)kill(o)}
+    ships=ships.filter(s=>dist(s.i,m.i)>R);
+    fx.push({i:m.i,r:R,t:15});
+    return false;
+  });
+  const alive=players.filter(p=>!p.dead);
+  const top=alive.find(p=>p.tiles>landCount*.7);
+  if(top)winner=top.id;else if(players.length>1&&alive.length===1)winner=alive[0].id;
+}
+function think(p){
+  for(const id of p.asked.slice())act(p.id,{k:Math.random()<.5?'ally':'reject',p:id});
+  const near=new Set(),mine=[],coast=[];
+  for(let i=0;i<N;i++)if(own[i]===p.id){mine.push(i);if(coastal(i))coast.push(i);for(const n of nb(i))if(terr[n]&&own[n]!==p.id)near.add(own[n])}
+  if(!mine.length)return;
+  const pick=a=>a[Math.random()*a.length|0];
+  const type=pick(['city','mine','mine','fort','silo','sam','port']);
+  if(p.gold>=COST[type]&&(type!=='port'||coast.length))act(p.id,{k:'build',b:type,i:pick(type==='port'?coast:mine)});
+  const port=nearestPort(p.id,mine[0]);
+  if(port!==null&&p.gold>=COST.ship&&ships.filter(s=>s.from===p.id).length<3){
+    const water=nb(port).find(n=>!terr[n]),path=seaPath([water],j=>dist(j,port)>4+Math.random()*8);
+    act(p.id,{k:'ship',i:path?path[0]:water});
+  }
+  const foes=[...near].filter(o=>o&&!allied(p.id,o)).sort((a,b)=>P(a).troops-P(b).troops);
+  if(diff&&p.gold>=COST.atom&&count(p.id,'silo')&&foes.length){
+    const t=[];for(let i=0;i<N;i++)if(own[i]===foes[foes.length-1])t.push(i);
+    act(p.id,{k:'nuke',b:'atom',i:pick(t)});
+  }
+  if(p.troops<maxTroops(p)*.35)return;
+  const target=near.has(0)?0:(foes.length&&P(foes[0]).troops<p.troops*[.6,1,1.3][diff]?foes[0]:null);
+  if(target!==null){const t=borderOf(p.id,target);if(t.length)act(p.id,{k:'attack',i:pick(t),pct:.4})}
+  else if(p.troops>maxTroops(p)*.7){
+    for(let k=0;k<200;k++){const i=Math.random()*N|0;if(coastal(i)&&own[i]!==p.id&&!allied(p.id,own[i])){act(p.id,{k:'attack',i,pct:.3});break}}
+  }
+}
+
+/* ---------- شبکه ---------- */
+const snapshot=()=>({players,builds,missiles,fx,winner,
+  boats:boats.map(b=>({from:b.from,i:b.path[b.k]??b.i})),ships:ships.map(s=>({from:s.from,i:s.i,hp:s.hp}))});
+function broadcast(){
+  const d=[];for(const i of changed)d.push(i,own[i]);changed.clear();
+  for(const id in conns){
+    const ev=events.filter(e=>!e.to||e.to===+id).map(e=>e.text);
+    if(conns[id].open)conns[id].send({k:'state',d,ev,s:snapshot()});
+  }
+  events.filter(e=>!e.to||e.to===me).forEach(e=>log(e.text));events=[];
+}
+let loop=null;
+function runHost(){
+  running=true;show('hud');resetView();clearInterval(loop);
+  loop=setInterval(()=>{step();broadcast();fx=fx.filter(f=>--f.t>0);ui()},100);
+}
+let lobby=[];
+const myName=()=>$('name').value.trim()||'بازیکن';
+function showMembers(names){$('members').innerHTML=names.map(n=>'👤 '+esc(n)).join('<br>')}
+function lobbySync(){const names=[myName(),...lobby.map(l=>l.name)];showMembers(names);lobby.forEach(l=>l.c.send({k:'lobby',names}))}
+function needPeer(){if(window.Peer)return true;$('msg').textContent='کتابخونه‌ی اتصال لود نشد. اینترنت رو چک کن. (تمرین تکی کار می‌کنه)';return false}
+$('bHost').onclick=()=>{
+  if(!needPeer())return;
+  const code=String(10000+Math.random()*90000|0);$('msg').textContent='در حال ساخت اتاق...';
+  peer?.destroy();peer=new Peer('fathzamin-'+code);lobby=[];isHost=true;
+  peer.on('open',()=>{$('roomCode').textContent=code;show('lobby');$('bStart').classList.remove('hide');lobbySync()});
+  peer.on('error',()=>$('msg').textContent='خطا در اتصال، دوباره امتحان کن');
+  peer.on('connection',c=>{
+    c.on('data',m=>{
+      if(m?.k==='hello'){
+        if(running||starting||lobby.length>=MAXH-1)return c.send({k:'full'});
+        lobby.push({c,name:String(m.name).slice(0,12)});lobbySync();
+      }else if(m?.k==='act'&&c.pid)act(c.pid,m.a);
+    });
+    c.on('close',()=>{
+      if(!running){lobby=lobby.filter(l=>l.c!==c);lobbySync()}
+      else if(c.pid){P(c.pid).bot=true;delete conns[c.pid];note(P(c.pid).name+' رفت؛ بات جاش بازی می‌کنه')}
+    });
+  });
+};
+async function launch(out){
+  if(starting)return false;
+  starting=true;out.textContent='در حال آماده کردن نقشه...';
+  try{await buildMap($('map').value)}
+  catch(e){starting=false;out.textContent='نقشه دانلود نشد. اینترنت رو چک کن یا نقشه‌ی «تصادفی» رو انتخاب کن.';return false}
+  out.textContent='';starting=false;diff=+$('diff').value;me=1;return true;
+}
+$('bStart').onclick=async()=>{
+  if(!await launch($('lmsg')))return;
+  let bots=+$('bots').value;if(!lobby.length&&!bots)bots=3;
+  startGame([myName(),...lobby.map(l=>l.name)],bots,$('start').value==='real');conns={};changed.clear();
+  lobby.forEach((l,k)=>{l.c.pid=k+2;conns[k+2]=l.c;l.c.send({k:'start',me:k+2,W,H,terr:Array.from(terr),lines,own:Array.from(own),s:snapshot()})});
+  runHost();
+};
+$('bSolo').onclick=async()=>{
+  if(!await launch($('msg')))return;
+  isHost=true;conns={};startGame([myName()],+$('bots').value||3,$('start').value==='real');changed.clear();runHost();
+};
+$('bJoin').onclick=()=>{
+  if(!needPeer())return;
+  const code=$('code').value.replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).trim();
+  if(!/^\d{5}$/.test(code))return $('msg').textContent='کد ۵ رقمی رو وارد کن';
+  $('msg').textContent='در حال اتصال...';isHost=false;peer?.destroy();peer=new Peer();
+  peer.on('error',()=>$('msg').textContent='اتاق پیدا نشد یا اتصال برقرار نشد');
+  peer.on('open',()=>{
+    hostConn=peer.connect('fathzamin-'+code,{reliable:true});
+    hostConn.on('open',()=>hostConn.send({k:'hello',name:myName()}));
+    hostConn.on('close',()=>{alert('ارتباط با سازنده‌ی اتاق قطع شد');location.reload()});
+    hostConn.on('data',m=>{
+      if(m.k==='full')$('msg').textContent='اتاق پره یا بازی شروع شده';
+      else if(m.k==='lobby'){show('lobby');$('roomCode').textContent=code;$('bStart').classList.add('hide');showMembers(m.names)}
+      else if(m.k==='start'){me=m.me;W=m.W;H=m.H;N=W*H;terr=Uint8Array.from(m.terr);lines=m.lines;own=Uint8Array.from(m.own);apply(m.s);landCount=Math.max(1,terr.reduce((s,t)=>s+(t>0),0));running=true;show('hud');resetView();ui()}
+      else if(m.k==='state'){for(let k=0;k<m.d.length;k+=2)own[m.d[k]]=m.d[k+1];apply(m.s);m.ev.forEach(log);ui()}
+    });
+  });
+};
+function apply(s){({players,builds,boats,ships,missiles,fx,winner}=s);dirty=true}
+function send(a){if(isHost)act(me,a);else hostConn.send({k:'act',a})}
+
+/* ---------- نمایش و لمس ---------- */
+const cv=$('cv'),cx=cv.getContext('2d');
+const mapImg=document.createElement('canvas'),mx=mapImg.getContext('2d');
+let img,goal,shade,borders;
+let zoom=4,ox=0,oy=0,mode=null,sel=null;
+const rgb=COL.map(c=>[1,3,5].map(k=>parseInt(c.slice(k,k+2),16)));
+function show(s){for(const x of['menu','lobby','hud'])$(x).classList.toggle('hide',x!==s)}
+function resetView(){
+  mode=null;sel=null;$('sheet').classList.add('hide');$('log').innerHTML='';
+  mapImg.width=W;mapImg.height=H;img=mx.createImageData(W,H);goal=new Uint8ClampedArray(N*3);shade=null;dirty=true;
+  borders=new Path2D();
+  for(const l of lines){borders.moveTo(l[0],l[1]);for(let k=2;k<l.length;k+=2)borders.lineTo(l[k],l[k+1])}
+  zoom=Math.max(innerWidth/W,3);
+  let sx=0,sy=0,n=0;for(let i=0;i<N;i++)if(own[i]===me){sx+=i%W;sy+=i/W|0;n++}
+  zoom=Math.min(10,zoom*1.8);ox=innerWidth/2-(n?sx/n:W/2)*zoom;oy=innerHeight/2-(n?sy/n:H/2)*zoom;
+  tools();
+}
+function draw(){
+  requestAnimationFrame(draw);
+  if(cv.width!==innerWidth||cv.height!==innerHeight){cv.width=innerWidth;cv.height=innerHeight}
+  cx.fillStyle='#0d2438';cx.fillRect(0,0,cv.width,cv.height);
+  if(!running||!terr)return;
+  if(dirty){
+    dirty=false;
+    for(let i=0;i<N;i++){
+      let c=!terr[i]?[31,78,121]:terr[i]===2?[150,138,112]:[190,180,140];
+      const o=own[i];
+      if(o){const edge=nb(i).some(n=>own[n]!==o),k=edge?.65:(terr[i]===2?.85:1);c=rgb[o-1].map(v=>v*k)}
+      goal[i*3]=c[0];goal[i*3+1]=c[1];goal[i*3+2]=c[2];
+    }
+  }
+  if(!shade)shade=Float32Array.from(goal);
+  for(let i=0;i<N;i++){
+    for(let c=0;c<3;c++){const k=i*3+c;shade[k]+=(goal[k]-shade[k])*.2;img.data[i*4+c]=shade[k]}
+    img.data[i*4+3]=255;
+  }
+  mx.putImageData(img,0,0);cx.imageSmoothingEnabled=false;
+  cx.drawImage(mapImg,ox,oy,W*zoom,H*zoom);
+  cx.save();cx.beginPath();cx.rect(ox,oy,W*zoom,H*zoom);cx.clip();cx.translate(ox,oy);cx.scale(zoom,zoom);
+  cx.strokeStyle='#1b1b1bcc';cx.lineJoin='round';cx.lineWidth=1.3/zoom;cx.stroke(borders);cx.restore();
+  const X=i=>ox+(i%W+.5)*zoom,Y=i=>oy+((i/W|0)+.5)*zoom;
+  cx.textAlign='center';cx.textBaseline='middle';
+  cx.font=Math.min(28,Math.max(12,zoom*2.4))+'px sans-serif';
+  for(const i in builds)cx.fillText(ICON[builds[i]],X(+i),Y(+i));
+  const dot=(i,from,icon)=>{cx.fillStyle=COL[from-1];cx.beginPath();cx.arc(X(i),Y(i),11,0,7);cx.fill();cx.fillStyle='#fff';cx.fillText(icon,X(i),Y(i))};
+  for(const b of boats)dot(b.i,b.from,'⛵');
+  for(const s of ships){dot(s.i,s.from,'🚢');cx.fillStyle='#2ecc71';cx.fillRect(X(s.i)-10,Y(s.i)+13,20*s.hp/100,3)}
+  for(const m of missiles){const k=m.t/m.len;cx.fillText('🚀',X(m.s)+(X(m.i)-X(m.s))*k,Y(m.s)+(Y(m.i)-Y(m.s))*k-Math.sin(k*Math.PI)*40)}
+  for(const f of fx){cx.fillStyle='rgba(255,140,0,'+Math.min(.9,f.t/15)+')';cx.beginPath();cx.arc(X(f.i),Y(f.i),f.r*zoom,0,7);cx.fill()}
+  const sum=players.map(()=>[0,0,0]);
+  for(let i=0;i<N;i++){const o=own[i];if(o){const s=sum[o-1];s[0]+=i%W;s[1]+=i/W|0;s[2]++}}
+  cx.font='bold 12px Tahoma';cx.lineWidth=3;cx.strokeStyle='#000';cx.fillStyle='#fff';
+  players.forEach((p,k)=>{const s=sum[k];if(!s[2])return;
+    const t=(allied(me,p.id)?'🤝 ':'')+(p.traitor?'🗡️ ':'')+p.name,x=ox+(s[0]/s[2]+.5)*zoom,y=oy+(s[1]/s[2]+.5)*zoom;
+    cx.strokeText(t,x,y);cx.fillText(t,x,y);cx.strokeText(fa(p.troops),x,y+14);cx.fillText(fa(p.troops),x,y+14)});
+}
+function log(t){
+  const d=document.createElement('div');d.textContent=t;$('log').appendChild(d);
+  while($('log').children.length>4)$('log').firstChild.remove();
+  setTimeout(()=>d.remove(),6000);
+}
+let lastAsks='';
+function ui(){
+  const p=P(me);if(!p)return;
+  $('top').innerHTML=`<span>👥 ${fa(p.troops)} / ${fa(maxTroops(p))}</span><span>💰 ${fa(p.gold)}</span><span>🗺️ ${fa(p.tiles/landCount*100)}٪</span>`;
+  $('board').innerHTML=players.filter(x=>!x.dead).sort((a,b)=>b.tiles-a.tiles).slice(0,5).map(x=>`<div style="color:${COL[x.id-1]}">■ ${esc(x.name)}</div>`).join('');
+  const key=p.asked.join()+'|'+winner+'|'+p.dead;
+  if(key!==lastAsks){
+    lastAsks=key;const box=$('asks');box.innerHTML='';
+    const card=(text,btns)=>{const d=document.createElement('div');d.textContent=text+' ';for(const[l,c,f]of btns){const b=document.createElement('button');b.textContent=l;b.className=c;b.onclick=f;d.appendChild(b);d.append(' ')}box.appendChild(d)};
+    if(winner)card(winner===me?'🏆 بردی!':'🏁 برنده: '+P(winner).name,[['منوی اصلی','go',()=>location.reload()]]);
+    else if(p.dead)card('💀 باختی! می‌تونی تماشا کنی',isHost?[]:[['خروج','bad',()=>location.reload()]]);
+    else for(const id of p.asked)card('🤝 '+P(id).name+' پیشنهاد اتحاد داده',[['قبول','go',()=>send({k:'ally',p:id})],['رد','bad',()=>send({k:'reject',p:id})]]);
+  }
+}
+function tools(){
+  const box=$('tools');box.innerHTML='';
+  const add=(label,m)=>{const b=document.createElement('button');b.textContent=label;if(mode===m)b.className='on';b.onclick=()=>{mode=m;tools()};box.appendChild(b)};
+  add('⚔️ حمله',null);
+  for(const k in ICON)add(ICON[k]+' '+FA[k]+' '+fa(COST[k]),k);
+  add('🚢 ناو جنگی '+fa(COST.ship),'ship');add('🧭 حرکت ناوگان','fleet');
+  add('☢️ اتم '+fa(COST.atom),'atom');add('💥 هیدروژنی '+fa(COST.hydro),'hydro');
+}
+function diplomacy(o){
+  const p=P(o),s=$('sheet');s.innerHTML='';s.classList.remove('hide');
+  const h=document.createElement('p');h.textContent=p.name+' | 👥 '+fa(p.troops);s.appendChild(h);
+  const row=document.createElement('div');row.className='row';s.appendChild(row);
+  const btn=(l,a,c='')=>{const b=document.createElement('button');b.textContent=l;b.className=c;b.onclick=()=>{if(a)send(a);s.classList.add('hide')};row.appendChild(b)};
+  if(allied(me,o)){btn('🎁 سرباز',{k:'give',p:o,what:'troops'},'go');btn('💰 سکه',{k:'give',p:o,what:'gold'},'go');btn('🗡️ خیانت',{k:'break',p:o},'bad')}
+  else{btn('⚔️ حمله',{k:'attack',i:sel,pct:$('pct').value/100},'bad');btn('🤝 اتحاد',{k:'ally',p:o},'go')}
+  for(const e of['👍','😂','😡','🙏','👋','💀'])btn(e,{k:'emoji',p:o,e});
+  btn('✖ بستن');
+}
+function tap(x,y){
+  const tx=Math.floor((x-ox)/zoom),ty=Math.floor((y-oy)/zoom);
+  $('sheet').classList.add('hide');
+  if(tx<0||ty<0||tx>=W||ty>=H||P(me)?.dead)return;
+  const i=ty*W+tx;sel=i;
+  if(mode==='atom'||mode==='hydro'){send({k:'nuke',b:mode,i});mode=null;tools()}
+  else if(mode==='ship'||mode==='fleet'){send({k:mode,i});mode=null;tools()}
+  else if(mode){send({k:'build',b:mode,i});mode=null;tools()}
+  else if(terr[i]){const o=own[i];if(o===me)return;if(o)diplomacy(o);else send({k:'attack',i,pct:$('pct').value/100})}
+}
+const pts=new Map();let moved=0,multi=false;
+cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);if(!pts.size){moved=0;multi=false}else multi=true;pts.set(e.pointerId,[e.clientX,e.clientY])};
+cv.onpointermove=e=>{
+  const old=pts.get(e.pointerId);if(!old)return;
+  const now=[e.clientX,e.clientY];
+  if(pts.size===1){ox+=now[0]-old[0];oy+=now[1]-old[1];moved+=Math.hypot(now[0]-old[0],now[1]-old[1])}
+  else{
+    const other=[...pts].find(([id])=>id!==e.pointerId)[1];
+    const d0=Math.hypot(old[0]-other[0],old[1]-other[1]),d1=Math.hypot(now[0]-other[0],now[1]-other[1]);
+    const z=Math.min(30,Math.max(1.4,zoom*d1/Math.max(1,d0))),mxp=(now[0]+other[0])/2,myp=(now[1]+other[1])/2;
+    ox=mxp-(mxp-ox)*z/zoom;oy=myp-(myp-oy)*z/zoom;zoom=z;
+  }
+  pts.set(e.pointerId,now);
+};
+cv.onpointerup=e=>{pts.delete(e.pointerId);if(!pts.size&&!multi&&moved<10&&running)tap(e.clientX,e.clientY)};
+cv.onpointercancel=e=>pts.delete(e.pointerId);
+$('pct').oninput=()=>$('pctL').textContent=fa($('pct').value)+'٪';
+draw();
+</script>
+</body>
+</html>
