@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>فرزند پارس</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:Tahoma,sans-serif;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#000;color:#fff}
+canvas,#touch{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+.full{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:24px}
+.hide{display:none!important}
+button{border:0;border-radius:14px;background:#c8932b;color:#fff;font-size:17px;padding:12px 28px}
+#black{background:#000;pointer-events:none;opacity:0;font-size:28px;line-height:2}
+#blood{position:fixed;inset:0;pointer-events:none;width:100%;height:100%}
+#cap{position:fixed;left:16px;right:16px;bottom:14%;text-align:center;font-size:18px;text-shadow:0 0 6px #000,0 0 6px #000;pointer-events:none}
+#skip{position:fixed;top:14px;left:14px;background:#0008;font-size:13px;padding:8px 14px}
+#menu{background:linear-gradient(#3a2410,#000);z-index:9}
+#vig{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 90px #000a}
+.bar{position:fixed;left:0;right:0;height:8%;background:#000;pointer-events:none}
+#horse{right:104px;bottom:162px}
+#map{position:fixed;top:8px;left:8px;right:auto;bottom:auto;width:118px;height:118px;border-radius:12px;border:2px solid #fff8;pointer-events:none}
+#choice{position:fixed;left:16px;right:16px;top:55%;display:flex;gap:10px;justify-content:center}
+#choice button{font-size:14px;padding:10px 16px}
+#joy{position:fixed;width:110px;height:110px;border-radius:50%;border:3px solid #fff6;pointer-events:none}
+#knob{position:absolute;width:48px;height:48px;border-radius:50%;background:#fff9;left:28px;top:28px}
+.act{position:fixed;width:70px;height:70px;border-radius:50%;padding:0;font-size:28px;background:#0007;border:2px solid #fff7}
+#bagbtn{position:fixed;top:92px;right:8px;width:52px;height:52px;border-radius:14px;font-size:26px;padding:0;background:#0009;border:2px solid #c8932b}
+#punch{right:18px;bottom:86px}#jump{right:100px;bottom:78px}#talk{right:24px;bottom:168px;background:#1f7a4dcc}
+#stats{position:fixed;top:8px;right:8px;width:150px;font-size:12px;background:#0008;border-radius:12px;padding:7px 9px;pointer-events:none}
+.st{display:flex;align-items:center;gap:6px;margin-bottom:4px}.st i{flex:1;height:9px;background:#fff3;border-radius:6px;overflow:hidden}.st i u{display:block;height:100%}
+#coins{font-size:15px;color:#ffd75a;font-weight:bold}
+#inv{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);display:flex;gap:4px;direction:rtl}
+.slot{width:50px;height:50px;border-radius:10px;background:#0009;border:2px solid #fff5;padding:0;font-size:24px;position:relative}
+.slot small{position:absolute;bottom:0;left:3px;font-size:11px}
+#panel{position:fixed;left:14px;right:14px;top:50%;transform:translateY(-50%);max-height:76%;overflow:auto;background:#2a1c10f2;border:2px solid #c8932b;border-radius:16px;padding:12px;z-index:6}
+#panel h3{text-align:center;margin-bottom:8px}#panel p{font-size:12px;text-align:center;margin-bottom:8px;line-height:1.7}
+#panel button{display:block;width:100%;margin-top:7px;font-size:14px;padding:10px}#panel button:disabled{opacity:.4}
+#toast{position:fixed;top:24%;left:20px;right:20px;text-align:center;font-size:15px;text-shadow:0 0 5px #000,0 0 5px #000;pointer-events:none}
+#info{position:fixed;top:132px;left:10px;max-width:62%;font-size:13px;text-shadow:0 0 4px #000;line-height:1.8;pointer-events:none}
+.tag{position:fixed;transform:translate(-50%,-100%);font-size:11px;text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap;pointer-events:none;text-align:center}
+.tag b{display:block;background:#fff;color:#222;text-shadow:none;border-radius:10px;padding:4px 9px;font-weight:normal;font-size:12px;white-space:normal;width:max-content;max-width:190px}
+#map{pointer-events:auto!important;z-index:4}
+#banner{position:fixed;top:22%;left:10px;right:10px;text-align:center;font-size:17px;font-weight:bold;line-height:1.9;background:#5a0c0ce8;border:2px solid #ffd060;border-radius:14px;padding:12px;z-index:5;pointer-events:none}
+#act{position:fixed;top:96px;right:8px;width:168px;font-size:14px;padding:9px;background:#8a1c1cee;border:2px solid #ffd060;z-index:4}
+#atlas{position:fixed;inset:0;background:#1a1008;z-index:8;display:flex;flex-direction:column}#atlas.hide{display:none}
+#atlascv{position:static;flex:1 1 0;width:100%;height:0;min-height:0;touch-action:none}
+#aclose2{margin:0 10px 12px;background:#a82a20;font-size:16px;padding:12px}
+#atlasbar{display:flex;gap:6px;padding:8px}#atlasbar button{flex:1;font-size:13px;padding:9px 2px}
+#atlasinfo{padding:4px 10px 10px;text-align:center;font-size:13px;white-space:pre-line;line-height:1.7}#atlasinfo button{display:block;width:100%;margin-top:6px;font-size:14px;padding:9px}
+#game{position:fixed;left:14px;right:14px;bottom:20%;background:#2a1c10f5;border:2px solid #c8932b;border-radius:16px;padding:14px;z-index:7;text-align:center;touch-action:none}
+#gbar{position:relative;height:30px;background:#0008;border-radius:8px;margin:10px 0;overflow:hidden;direction:ltr}
+#gzone{position:absolute;top:0;bottom:0;background:#2fae5a}#gmark{position:absolute;top:0;bottom:0;background:#ffd34a}
+#gbtn{display:block;width:100%;font-size:22px;padding:18px;touch-action:none;user-select:none;-webkit-user-select:none}#gquit{margin-top:8px;font-size:12px;padding:6px 14px;background:#0008}
+.bagg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}
+.bagg .slot{width:100%;height:78px;font-size:30px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;position:relative}
+.bagg .slot b{font-size:11px;font-weight:normal;line-height:1.2}
+.bagg .slot small{left:auto;right:6px;bottom:auto;top:4px;font-size:12px;color:#ffd75a}
+.bagg .slot.on{border-color:#ffd75a;box-shadow:0 0 10px #ffd75a88}
+.bagg .slot.empty{opacity:.35}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="touch"></div>
+<div id="vig"></div>
+<div class="bar hide" style="top:0"></div><div class="bar hide" style="bottom:0"></div>
+<div id="tags"></div>
+<div id="hud" class="hide">
+  <canvas id="map" width="236" height="236"></canvas><div id="info"></div><div id="stats"></div><div id="inv"></div><div id="toast"></div><div id="panel" class="hide"></div><div id="choice" class="hide"></div><div id="banner" class="hide"></div><button id="act" class="hide"></button>
+  <button class="act hide" id="horse">🐎</button>
+  <div id="joy" class="hide"><div id="knob"></div></div>
+  <button id="bagbtn">🎒</button><button class="act" id="punch">👊</button><button class="act" id="jump">⬆️</button><button class="act hide" id="talk">💬</button>
+</div>
+<div id="game" class="hide"><b id="gtitle"></b><div id="ghelp" style="font-size:12px;margin-top:4px"></div><div id="gbar"><div id="gzone"></div><div id="gmark"></div></div><div id="gcount" style="font-size:12px;margin-bottom:8px"></div><button id="gbtn"></button><button id="gquit">ولش کن</button></div>
+<div id="atlas" class="hide"><div id="atlasbar"><button id="aworld">🌍 کشورها</button><button id="alocal">📍 سرزمین ما</button><button id="azin">➕</button><button id="azout">➖</button><button id="aclose">✖️</button></div><canvas id="atlascv"></canvas><div id="atlasinfo"></div><button id="aclose2">✖️ خروج از نقشه</button></div>
+<div id="black" class="full"></div>
+<div id="cap"></div>
+<button id="skip" class="hide">رد کردن ⏭</button>
+<div id="menu" class="full"><h1>⚔️ فرزند پارس</h1><p>قسمت اول: سرزمین پارس</p><button id="cont" class="hide">▶️ ادامه‌ی بازی</button><button id="start">شروع بازی</button><p style="font-size:12px;opacity:.7">صدای گوشی رو روشن کن</p></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const cv=$('cv'),gl=cv.getContext('webgl',{antialias:true});
+
+/* ================= موتور گرافیک ================= */
+const HP=gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER,gl.HIGH_FLOAT).precision>0?'highp':'mediump';
+const VS=`attribute vec3 p,n,c;attribute float mt;uniform mat4 vp,m,lvp;uniform vec3 col;uniform float um;
+varying vec3 vc,vn,wp;varying vec4 lp;varying float vm;
+uniform float amp;
+float fl(float x,float z){return smoothstep(9.,30.,abs(x+58.))*smoothstep(-365.,-300.,x)*smoothstep(14.,40.,length(vec2(x,z)))*smoothstep(45.,80.,length(vec2(x,z+275.)));}
+float hill(float x,float z){return amp*fl(x,z)*(.6*sin(x*.041)*cos(z*.036)+.35*sin(x*.017+z*.023+1.3));}
+void main(){vec4 w=m*vec4(p,1.);float h0=hill(w.x,w.z),hx=(hill(w.x+2.,w.z)-h0)*.5,hz=(hill(w.x,w.z+2.)-h0)*.5;w.y+=h0;vec3 k=vec3(dot(m[0].xyz,m[0].xyz),dot(m[1].xyz,m[1].xyz),dot(m[2].xyz,m[2].xyz));
+vn=mat3(m[0].xyz,m[1].xyz,m[2].xyz)*(n/k);vn=normalize(vn);vn.xz-=vec2(hx,hz)*max(vn.y,0.)*2.;vc=c*col;vm=mt+um;wp=w.xyz;lp=lvp*w;gl_Position=vp*w;}`;
+const FS=`precision ${HP} float;varying vec3 vc,vn,wp;varying vec4 lp;varying float vm;
+uniform vec3 sun,sunC,skyA,gndA,fogC,eye,lampP,lampC;uniform float fogF,time,shOn;uniform sampler2D shadow;
+float h(vec2 p){p=mod(p,97.);return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.545);}
+float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float unpack(vec4 c){return dot(c,vec4(1.,1./255.,1./65025.,1./16581375.));}
+void main(){
+ vec3 N=normalize(vn),base=vc;float em=0.,spec=0.;
+ vec2 q=abs(N.y)>.7?wp.xz:vec2(wp.x+wp.z,wp.y);
+ if(vm>.5&&vm<1.5){base*=.8+.28*ns(wp.xz*.35)+.16*ns(wp.xz*3.)-.04;}
+ else if(vm>1.5&&vm<2.5){vec2 b=q*vec2(1.6,3.2);b.x+=mod(floor(b.y),2.)*.5;vec2 f=fract(b);float line=step(.06,f.x)*step(.1,f.y);base*=(.82+.18*line)*(.88+.24*h(floor(b)))*(.93+.14*ns(q*7.));}
+ else if(vm>2.5&&vm<3.5){base*=.78+.3*ns(vec2(q.x*9.,q.y*1.3))+.1*ns(q*11.);}
+ else if(vm>3.5&&vm<4.5){base*=.82+.22*ns(q*2.2)+.16*ns(q*9.)-.03;}
+ else if(vm>4.5&&vm<5.5){float w=ns(wp.xz*.9+vec2(0.,time*1.4))+ns(wp.xz*2.-vec2(time,0.));base*=.8+.22*w;N=normalize(vec3((w-1.)*.25,1.,(w-1.)*.2));spec=.7;}
+ else if(vm>5.5&&vm<6.5){em=1.;}
+ else if(vm>6.5){base*=.93+.1*ns(q*18.);spec=.25;}
+ float lit=1.;vec3 s=lp.xyz/lp.w*.5+.5;
+ if(shOn>.5&&s.x>0.&&s.x<1.&&s.y>0.&&s.y<1.&&s.z<1.){float t=0.;for(int i=0;i<4;i++){vec2 o=vec2(mod(float(i),2.),floor(float(i)/2.))-.5;t+=step(s.z-.0035,unpack(texture2D(shadow,s.xy+o/700.)));}lit=t/4.;}
+ float d=max(dot(N,sun),0.);
+ vec3 V=normalize(eye-wp);
+ vec3 light=mix(gndA,skyA,N.y*.5+.5)+sunC*d*lit;
+ vec3 L=lampP-wp;float ld=length(L);light+=lampC*max(dot(N,L/ld),0.15)/(1.+ld*ld*.09);
+ vec3 col=base*light+sunC*spec*pow(max(dot(N,normalize(sun+V)),0.),30.)*lit;
+ col=mix(col,base,em);
+ col+=skyA*.18*pow(1.-max(dot(N,V),0.),3.);
+ col=col/(1.+col*.12)*1.1;
+ gl_FragColor=vec4(mix(col,fogC,clamp((length(wp-eye)-55.)/fogF,0.,1.)),1.);}`;
+const DVS=`attribute vec3 p;uniform mat4 vp,m;
+uniform float amp;
+float fl(float x,float z){return smoothstep(9.,30.,abs(x+58.))*smoothstep(-365.,-300.,x)*smoothstep(14.,40.,length(vec2(x,z)))*smoothstep(45.,80.,length(vec2(x,z+275.)));}
+float hill(float x,float z){return amp*fl(x,z)*(.6*sin(x*.041)*cos(z*.036)+.35*sin(x*.017+z*.023+1.3));}
+void main(){vec4 w=m*vec4(p,1.);w.y+=hill(w.x,w.z);gl_Position=vp*w;}`;
+const DFS=`precision ${HP} float;void main(){vec4 e=fract(gl_FragCoord.z*vec4(1.,255.,65025.,16581375.));e-=e.yzww*vec4(1./255.,1./255.,1./255.,0.);gl_FragColor=e;}`;
+const SVS=`attribute vec2 q;varying vec2 v;void main(){v=q;gl_Position=vec4(q,.9999,1.);}`;
+const SFS=`precision ${HP} float;varying vec2 v;uniform vec3 f,r,u,top,hor,sun;uniform float day,time;
+float h(vec2 p){return fract(sin(dot(mod(p,97.),vec2(12.9898,78.233)))*43758.545);}
+float ns(vec2 p){vec2 i=floor(p),k=fract(p);k=k*k*(3.-2.*k);return mix(mix(h(i),h(i+vec2(1,0)),k.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),k.x),k.y);}
+void main(){vec3 d=normalize(f+r*v.x+u*v.y);float y=max(d.y,0.);vec3 c=mix(hor,top,pow(y,.55));
+float s=max(dot(d,sun),0.);c+=vec3(1.,.8,.5)*(pow(s,600.)*1.5+pow(s,8.)*.2)*max(day,.25);
+if(y>0.02){vec2 p=d.xz/(y+.15)*1.6+time*.01;float cl=ns(p)*.6+ns(p*2.7)*.3+ns(p*7.)*.1;c=mix(c,vec3(1.)*(.25+.75*day),smoothstep(.55,.82,cl)*.8*smoothstep(.02,.2,y));
+vec2 g=floor(d.xz/(y+.3)*130.);c+=step(.995,h(g))*(1.-day)*.8;}
+gl_FragColor=vec4(c,1.);}`;
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(o));return o}
+function program(v,f,attrs,unis){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));
+  attrs.forEach((a,i)=>gl.bindAttribLocation(p,i,a));gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));
+  const u={};for(const k of unis)u[k]=gl.getUniformLocation(p,k);return{p,u}}
+const MAIN=program(VS,FS,['p','n','c','mt'],['vp','m','lvp','col','um','sun','sunC','skyA','gndA','fogC','eye','lampP','lampC','fogF','time','shOn','shadow','amp']);
+const DEPTH=program(DVS,DFS,['p'],['vp','m','amp']);
+let AMP=1;
+const smooth=(a,b,v)=>{const t=Math.max(0,Math.min(1,(v-a)/(b-a)));return t*t*(3-2*t)};
+const hill=(x,z)=>AMP*smooth(9,30,Math.abs(x+58))*smooth(-365,-300,x)*smooth(14,40,Math.hypot(x,z))*smooth(45,80,Math.hypot(x,z+275))*(.6*Math.sin(x*.041)*Math.cos(z*.036)+.35*Math.sin(x*.017+z*.023+1.3));
+const SKY=program(SVS,SFS,['q'],['f','r','u','top','hor','sun','day','time']);
+const SM=1024,shTex=gl.createTexture(),shFb=gl.createFramebuffer(),shRb=gl.createRenderbuffer();
+gl.bindTexture(gl.TEXTURE_2D,shTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,SM,SM,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
+gl.bindRenderbuffer(gl.RENDERBUFFER,shRb);gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,SM,SM);
+gl.bindFramebuffer(gl.FRAMEBUFFER,shFb);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,shTex,0);gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,shRb);
+gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+const skyBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,skyBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+
+const FACES=[[[1,0,0],[[1,-1,-1],[1,1,-1],[1,1,1],[1,-1,1]]],[[-1,0,0],[[-1,-1,1],[-1,1,1],[-1,1,-1],[-1,-1,-1]]],
+[[0,1,0],[[-1,1,-1],[-1,1,1],[1,1,1],[1,1,-1]]],[[0,-1,0],[[-1,-1,1],[-1,-1,-1],[1,-1,-1],[1,-1,1]]],
+[[0,0,1],[[1,-1,1],[1,1,1],[-1,1,1],[-1,-1,1]]],[[0,0,-1],[[-1,-1,-1],[-1,1,-1],[1,1,-1],[1,-1,-1]]]];
+const rgb=h=>[(h>>16&255)/255,(h>>8&255)/255,(h&255)/255];
+function pushBox(arr,x,y,z,w,h,d,color,mt=0){const c=rgb(color);
+  for(const[n,v]of FACES)for(const k of[0,1,2,0,2,3])arr.push(x+v[k][0]*w/2,y+v[k][1]*h/2,z+v[k][2]*d/2,n[0],n[1],n[2],c[0],c[1],c[2],mt)}
+function mesh(arr){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(arr),gl.STATIC_DRAW);return{b,n:arr.length/10}}
+/* شکل‌های گرد */
+const vert=(a,p,n)=>a.push(...p,...n,1,1,1,0);
+function frustum(top,seg=10){const a=[],pt=(i,y,r)=>{const t=i/seg*6.2832;return[Math.cos(t)*r*.5,y,Math.sin(t)*r*.5]},nr=i=>{const t=i/seg*6.2832,s=(1-top)*.5,l=Math.hypot(1,s);return[Math.cos(t)/l,s/l,Math.sin(t)/l]};
+  for(let i=0;i<seg;i++){const q=[[i,-.5,1],[i,.5,top],[i+1,.5,top],[i,-.5,1],[i+1,.5,top],[i+1,-.5,1]];for(const[k,y,r]of q)vert(a,pt(k,y,r),nr(k));
+    for(const[y,r,d]of[[.5,top,1],[-.5,1,-1]]){vert(a,[0,y,0],[0,d,0]);vert(a,pt(i,y,r),[0,d,0]);vert(a,pt(i+1,y,r),[0,d,0])}}
+  return mesh(a)}
+function ball(){const a=[],pt=(i,j)=>{const t=i/12*6.2832,f=j/8*3.1416;return[Math.sin(f)*Math.cos(t),Math.cos(f),Math.sin(f)*Math.sin(t)]};
+  for(let i=0;i<12;i++)for(let j=0;j<8;j++)for(const[x,y]of[[i,j],[i+1,j],[i+1,j+1],[i,j],[i+1,j+1],[i,j+1]]){const n=pt(x,y);vert(a,n.map(v=>v*.5),n)}
+  return mesh(a)}
+const unitArr=[];pushBox(unitArr,0,0,0,1,1,1,0xffffff);
+const CUBE=mesh(unitArr),CYL=frustum(1),TAP=frustum(.7),SKIRT=frustum(.55),CONE=frustum(.02),BALL=ball();
+let bound=null,pass=MAIN,drawn=0;
+function bind(ms){if(bound===ms)return;bound=ms;gl.bindBuffer(gl.ARRAY_BUFFER,ms.b);
+  gl.vertexAttribPointer(0,3,gl.FLOAT,false,40,0);
+  if(pass===MAIN){gl.vertexAttribPointer(1,3,gl.FLOAT,false,40,12);gl.vertexAttribPointer(2,3,gl.FLOAT,false,40,24);gl.vertexAttribPointer(3,1,gl.FLOAT,false,40,36)}}
+function mul(a,b){const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++)o[c*4+r]=a[r]*b[c*4]+a[4+r]*b[c*4+1]+a[8+r]*b[c*4+2]+a[12+r]*b[c*4+3];return o}
+const T=(x,y,z)=>new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,x,y,z,1]);
+const S=(x,y,z)=>new Float32Array([x,0,0,0,0,y,0,0,0,0,z,0,0,0,0,1]);
+const RY=a=>{const c=Math.cos(a),s=Math.sin(a);return new Float32Array([c,0,-s,0,0,1,0,0,s,0,c,0,0,0,0,1])};
+const RX=a=>{const c=Math.cos(a),s=Math.sin(a);return new Float32Array([1,0,0,0,0,c,s,0,0,-s,c,0,0,0,0,1])};
+const RZ=a=>{const c=Math.cos(a),s=Math.sin(a);return new Float32Array([c,s,0,0,-s,c,0,0,0,0,1,0,0,0,0,1])};
+const I=T(0,0,0);
+function part(ms,base,x,y,z,w,h,d,color,mt=0){
+  bind(ms);const m=mul(base,mul(T(x,y,z),S(w,h,d)));gl.uniformMatrix4fv(pass.u.m,false,m);
+  if(pass===MAIN){gl.uniform3fv(pass.u.col,rgb(color));gl.uniform1f(pass.u.um,mt)}
+  gl.drawArrays(gl.TRIANGLES,0,ms.n);
+}
+const box=(base,x,y,z,w,h,d,color,mt)=>part(CUBE,base,x,y,z,w,h,d,color,mt);
+function drawMesh(ms){bind(ms);gl.uniformMatrix4fv(pass.u.m,false,I);if(pass===MAIN){gl.uniform3f(pass.u.col,1,1,1);gl.uniform1f(pass.u.um,0)}gl.drawArrays(gl.TRIANGLES,0,ms.n)}
+
+/* آدم */
+function human(o){
+  const s=o.s||1,base=mul(T(o.x,o.y||0,o.z),mul(RY(o.yaw||0),mul(RX(o.tilt||0),S(s,s,s))));
+  const skin=o.skin||0xd09a70,hair=o.hair||0x2a1a0e,sw=o.walk?Math.sin(o.phase)*.65:0,sit=o.sit||o.ride,drop=o.sit?-.55:0;
+  const far=o.far;
+  /* پاها */
+  for(const side of[-1,1]){
+    const ang=sit?-1.35:sw*side,knee=sit?(o.ride?.9:1.4):(o.walk?Math.max(0,-Math.cos(o.phase)*side)*.9:0);
+    const hip=mul(base,mul(T(side*(o.ride?.34:.17),.95+drop,0),mul(RZ(o.ride?side*.25:0),RX(ang))));
+    part(TAP,hip,0,-.23,0,.3,-.48,.3,o.legs);
+    const kn=mul(hip,mul(T(0,-.46,0),RX(knee)));
+    part(TAP,kn,0,-.2,0,.23,-.44,.23,o.legs);box(kn,0,-.43,.06,.22,.14,.36,0x3a2416,3);
+  }
+  const up=mul(base,T(0,drop,0));
+  /* تنه */
+  if(o.robe&&!sit)part(SKIRT,up,0,.68,0,.95,.86,.7,o.body);
+  else part(SKIRT,up,0,.9,0,.74,.34,.52,o.body);
+  part(TAP,up,0,1.34,0,.64,-.68,.42,o.body);
+  part(BALL,up,0,1.62,0,.76,.34,.44,o.body);
+  part(CYL,up,0,1.04,0,.52,.12,.38,o.belt||0x4a2c10,3);
+  if(o.armor){part(TAP,up,0,1.38,0,.68,-.55,.46,o.armor,7);for(const x of[-.4,.4])part(BALL,up,x,1.66,0,.3,.2,.34,o.armor,7)}
+  if(!far){
+    const trim=o.trim||(o.armor?0xd9ac38:o.torn?0x6a5238:0xe0cfa0);
+    part(CYL,up,0,1.72,0,.34,.06,.28,trim);                                   /* یقه */
+    part(CYL,up,0,o.robe&&!sit?.27:.76,0,o.robe&&!sit?.96:.75,.07,o.robe&&!sit?.71:.53,trim); /* لبه‌ی لباس */
+    box(up,0,1.04,.2,.13,.11,.04,0xd9ac38,7);box(up,.12,.88,.26,.07,.24,.03,o.belt||0x4a2c10,3);
+    if(!o.armor&&!o.torn){box(up,0,1.38,.2,.07,.56,.03,trim);for(let i=0;i<4;i++)part(BALL,up,0,1.2+i*.13,.225,.045,.045,.03,0xd9ac38,7)}
+    if(o.armor){for(let i=0;i<4;i++)part(CYL,up,0,1.14+i*.13,0,.66-(3-i)*.035,.03,.46,0x3a342c,7);
+      for(let i=-3;i<=3;i++)box(up,i*.1,.82,.27-Math.abs(i)*.012,.08,.28,.03,0x5a3a18,3);part(BALL,up,0,1.45,.23,.17,.17,.06,0xd9ac38,7)}
+    if(o.fur){for(let i=0;i<10;i++){const a=i*.628;part(BALL,up,Math.cos(a)*.34,1.7,Math.sin(a)*.22,.2,.17,.2,0xe8e0d4)}}
+    if(o.scarf){part(CYL,up,0,1.76,0,.36,.12,.32,o.scarf);box(up,.12,1.55,.22,.12,.36,.04,o.scarf)}
+    if(o.jewel){for(let i=-2;i<=2;i++)part(BALL,up,i*.09,1.6-Math.abs(i)*-.025,.23,.06,.06,.04,i%2?0x1860c0:0xc01830,7);box(up,0,.62,.37,.12,.66
