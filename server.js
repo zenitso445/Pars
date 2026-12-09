@@ -1,58 +1,55 @@
+// سرور بازی فرزند پارس: دو اتاق ۷ نفره (room1 و room2)
 const express = require('express');
 const http = require('http');
-const WebSocket = require('ws');
 const path = require('path');
+const { WebSocketServer } = require('ws');
 
+const MAX = 7;
+const rooms = { room1: new Map(), room2: new Map() };
 const app = express();
-const server = http.createServer(app);
-const wss = new WebSocket.Server({ server });
-
 app.use(express.static(path.join(__dirname, 'public')));
+app.get('/health', (req, res) => res.send('ok'));
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server });
 
-const MAX_PLAYERS = 7;
-const rooms = { room1: [], room2: [] };
+const counts = () => ({ room1: rooms.room1.size, room2: rooms.room2.size, max: MAX });
+const send = (ws, m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
+let nextId = 1;
 
 wss.on('connection', (ws) => {
-  ws.on('message', (message) => {
-    let data;
-    try { data = JSON.parse(message); } catch (e) { return; }
+  ws.id = nextId++; ws.room = null;
+  ws.alive = true; ws.on('pong', () => (ws.alive = true));
+  send(ws, { t: 'rooms', ...counts() });
 
-    if (data.type === 'join') {
-      let assignedRoom = null;
-      if (rooms.room1.length < MAX_PLAYERS) assignedRoom = 'room1';
-      else if (rooms.room2.length < MAX_PLAYERS) assignedRoom = 'room2';
-      else {
-        ws.send(JSON.stringify({ type: 'error', message: 'سرورها پر شدن!' }));
-        return;
-      }
-      ws.room = assignedRoom;
-      rooms[assignedRoom].push(ws);
-
-      ws.send(JSON.stringify({ type: 'joined', room: assignedRoom, players: rooms[assignedRoom].length }));
-      rooms[assignedRoom].forEach(client => {
-        if (client.readyState === WebSocket.OPEN) {
-          client.send(JSON.stringify({ type: 'update', room: assignedRoom, players: rooms[assignedRoom].length }));
-        }
-      });
+  ws.on('message', (raw) => {
+    let m; try { m = JSON.parse(raw); } catch { return; }
+    if (m.t === 'rooms') return send(ws, { t: 'rooms', ...counts() });
+    if (m.t === 'join') {
+      const r = rooms[m.room];
+      if (!r || ws.room) return send(ws, { t: 'error', msg: 'اتاق پیدا نشد' });
+      if (r.size >= MAX) return send(ws, { t: 'full' });
+      ws.room = m.room; ws.name = String(m.name || 'بازیکن').slice(0, 14);
+      r.set(ws.id, ws);
+      send(ws, { t: 'welcome', id: ws.id, room: m.room, players: [...r.values()].filter(p => p !== ws).map(p => ({ id: p.id, name: p.name, s: p.state })) });
+      for (const p of r.values()) if (p !== ws) send(p, { t: 'join', id: ws.id, name: ws.name });
+      return;
     }
-    if (data.type === 'action' && ws.room) {
-      rooms[ws.room].forEach(client => {
-        if (client !== ws && client.readyState === WebSocket.OPEN) client.send(message);
-      });
-    }
+    if (!ws.room) return;
+    const r = rooms[ws.room];
+    if (m.t === 's') { ws.state = m.s; for (const p of r.values()) if (p !== ws) send(p, { t: 's', id: ws.id, s: m.s }); }
+    else if (m.t === 'hit') { const p = r.get(m.to); if (p) send(p, { t: 'hit', from: ws.id, d: Math.min(40, +m.d || 5) }); }
+    else if (m.t === 'ev') { for (const p of r.values()) if (p !== ws && (!m.to || m.to === p.id)) send(p, { ...m, from: ws.id }); }
+    else if (m.t === 'chat') { const text = String(m.text || '').slice(0, 80); for (const p of r.values()) send(p, { t: 'chat', id: ws.id, name: ws.name, text }); }
   });
 
   ws.on('close', () => {
-    if (ws.room) {
-      rooms[ws.room] = rooms[ws.room].filter(client => client !== ws);
-      rooms[ws.room].forEach(client => {
-        if (client.readyState === WebSocket.OPEN) {
-          client.send(JSON.stringify({ type: 'update', room: ws.room, players: rooms[ws.room].length }));
-        }
-      });
-    }
+    if (!ws.room) return;
+    const r = rooms[ws.room]; r.delete(ws.id);
+    for (const p of r.values()) send(p, { t: 'leave', id: ws.id });
   });
 });
 
-const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log(`Server is running on port ${PORT}`));
+// قطع‌شدن‌های بی‌صدا رو پاک می‌کنه
+setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 15000);
+
+server.listen(process.env.PORT || 3000, () => console.log('Pars server up'));
