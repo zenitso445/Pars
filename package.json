@@ -1,7 +1,7 @@
 {
   "name": "my-online-game",
   "version": "1.0.0",
-  "description": "Online game with 2 servers for 7 players",
+  "description": "Online game",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
