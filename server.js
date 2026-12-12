@@ -30,16 +30,9 @@ function findGame() {
 }
 app.get('/health', (req, res) => res.send('ok'));
 app.get('/', (req, res) => { const g = findGame(); if (!g) return res.send('server ok - no html found (فایل بازی باید public/index.html باشه)'); res.sendFile(g); });
-app.get('/naruto', (req, res) => res.sendFile(path.join(__dirname, 'public', 'naruto.html')));
 app.use(express.static(path.join(__dirname, 'public')));
 const server = http.createServer(app);
-const wss = new WebSocketServer({ noServer: true, maxPayload: 40000 });
-const nwss = new WebSocketServer({ noServer: true, maxPayload: 8000 });
-server.on('upgrade', (req, sock, head) => {
-  const u = (req.url || '/').split('?')[0];
-  const w = u === '/n' ? nwss : wss;
-  w.handleUpgrade(req, sock, head, (ws) => w.emit('connection', ws, req));
-});
+const wss = new WebSocketServer({ server, maxPayload: 40000 });
 
 const counts = () => ({ room1: rooms.room1.p.size, room2: rooms.room2.p.size, max: MAX });
 const send = (ws, m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
@@ -76,13 +69,19 @@ wss.on('connection', (ws) => {
   send(ws, { t: 'rooms', ...counts() });
 
   ws.on('message', (raw) => {
+    ws.last = Date.now();
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (m.t === 'rooms') return send(ws, { t: 'rooms', ...counts() });
     if (m.t === 'join') {
       const R = rooms[m.room];
       if (!R || ws.room) return send(ws, { t: 'error', msg: 'اتاق پیدا نشد' });
       const name = String(m.name || 'بازیکن').slice(0, 14);
-      if ([...R.p.values()].some(p => p.name === name)) return send(ws, { t: 'error', msg: 'یه نفر با این اسم توی اتاقه. اسم دیگه‌ای بنویس.' });
+      const dup = [...R.p.values()].find(p => p.name === name);
+      if (dup) {
+        // اتصال قدیمی که ۶ ثانیه است چیزی نفرستاده یا قطع شده: آزادش کن تا صاحب اسم برگرده
+        if (dup.readyState !== 1 || Date.now() - (dup.last || 0) > 6000) { try { dup.terminate(); } catch (e) {} dup.emit('close'); }
+        else return send(ws, { t: 'error', msg: 'یه نفر با این اسم الان توی بازیه. چند ثانیه صبر کن یا اسم دیگه‌ای بنویس.' });
+      }
       if (R.p.size >= MAX) return send(ws, { t: 'full' });
       ws.room = m.room; ws.name = name;
       const home = assignHome(R, name, m.home); ws.c = home.c; ws.h = home.h;
@@ -212,38 +211,5 @@ setInterval(() => {
 // قطع‌شدن‌های بی‌صدا رو پاک می‌کنه
 setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 15000);
 
-
-// ===== بازی نبرد قلمروها (مسیر /n) =====
-const NROOMS = [new Map(), new Map()], NMAX = 10;
-let nid = 1;
-const nsend = (ws, m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
-nwss.on('connection', (ws) => {
-  ws.alive = true; ws.on('pong', () => { ws.alive = true; });
-  let room = null, me = null;
-  ws.on('message', (raw) => {
-    let m; try { m = JSON.parse(raw); } catch (e) { return; }
-    if (!me) {
-      if (m.t !== 'join') return;
-      room = NROOMS.find(r => r.size < NMAX);
-      if (!room) { nsend(ws, { t: 'full' }); ws.close(); return; }
-      me = { id: nid++, name: String(m.name || 'Player').slice(0, 14), ch: (m.ch | 0) % 7, ws };
-      nsend(ws, { t: 'welcome', id: me.id, players: [...room.values()].map(p => ({ id: p.id, name: p.name, ch: p.ch })) });
-      for (const p of room.values()) nsend(p.ws, { t: 'pj', id: me.id, name: me.name, ch: me.ch });
-      room.set(me.id, me); return;
-    }
-    if (m.t === 's' || m.t === 'fx' || m.t === 'ev') {
-      if (m.t === 'ev') { m.txt = String(m.txt || '').slice(0, 60); }
-      m.id = me.id;
-      for (const p of room.values()) if (p !== me) nsend(p.ws, m);
-    } else if (m.t === 'hit') {
-      const to = room.get(m.to); if (!to) return;
-      const d = Math.max(0, Math.min(150, +m.d || 0));
-      nsend(to.ws, { t: 'hit', from: me.id, d, kx: +m.kx || 0, kz: +m.kz || 0, kv: +m.kv || 0, st: Math.min(2, +m.st || 0) });
-    }
-  });
-  const bye = () => { if (room && me) { room.delete(me.id); for (const p of room.values()) nsend(p.ws, { t: 'pl', id: me.id }); me = null; } };
-  ws.on('close', bye); ws.on('error', bye);
-});
-setInterval(() => { for (const ws of nwss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 15000);
 
 server.listen(process.env.PORT || 3000, () => console.log('Pars server v8 up'));
