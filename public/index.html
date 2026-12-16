@@ -186,3 +186,68 @@ const SV=[
  {id:'toy',name:'اسباب‌بازی‌فروشی',x:-100,z:-24,w:24,d:22,h:9,col:C('#e84a85'),sign:C('#ffee58'),ico:'🧸'},
  {id:'cloth',name:'لباس‌فروشی',x:-74,z:-24,w:24,d:22,h:9,col:C('#7e57c2'),sign:C('#ff8a80'),ico:'👕'},
  {id:'estate',name:'بنگاه املاک',x:78,z:-24,w:24,d:20,h:9,col:C('#2e9c85'),sign:C('#fff176'),ico:'🏠'}
++' | 🏦 '+fmt(S.bank);
+ $('clock').textContent='🕒 '+String(Math.floor(hourNow())).padStart(2,'0')+':'+String(Math.floor(minNow()%60)).padStart(2,'0');
+}
+/* مینی‌مپ */
+const mm=$('mini').getContext('2d'),MB=document.createElement('canvas');MB.width=MB.height=96;
+function mmBase(){const c=MB.getContext('2d');c.fillStyle='#2a3a2a';c.fillRect(0,0,96,96);const k=96/520,o=260;c.strokeStyle='#777';c.lineWidth=16*k;for(const r of RDS){c.beginPath();c.moveTo((r+o)*k,0);c.lineTo((r+o)*k,96);c.moveTo(0,(r+o)*k);c.lineTo(96,(r+o)*k);c.stroke()}
+ c.fillStyle='#caa';for(const s of SHOPS){if(s.id==='gas')continue;c.fillRect((s.x+o)*k-2,(s.z+o)*k-2,4,4)}c.fillStyle='#8a8';for(const h of HOUSES)c.fillRect((h.x+o)*k-1,(h.z+o)*k-1,2,2)}
+function mmDraw(){const k=96/520,o=260;mm.drawImage(MB,0,0);if(P.int>=0){mm.fillStyle='#fff';mm.font='12px Tahoma';mm.fillText('🏠 داخل خونه',10,50);return}
+ for(const i of S.houses){const h=HOUSES[i];mm.fillStyle='#4f4';mm.fillRect((h.x+o)*k-2,(h.z+o)*k-2,4,4)}
+ if(WP){mm.fillStyle='#f33';mm.beginPath();mm.arc((WP.x+o)*k,(WP.z+o)*k,3,0,7);mm.fill()}
+ mm.fillStyle='#4af';for(const[,r]of NET.rem){mm.fillRect((r.x+o)*k-1.5,(r.z+o)*k-1.5,3,3)}
+ mm.save();mm.translate((P.x+o)*k,(P.z+o)*k);mm.rotate(-P.yaw+Math.PI);mm.fillStyle='#ff0';mm.beginPath();mm.moveTo(0,-5);mm.lineTo(4,4);mm.lineTo(-4,4);mm.fill();mm.restore()}
+/* HUD */
+const BARS=[['hun','🍔'],['wc','🚽'],['cln','🛁'],['en','😴'],['mood','😊'],['hp','❤️']];
+$('bar').innerHTML=BARS.map(b=>'<div class="st">'+b[1]+'<i><b id="b_'+b[0]+'"></b></i></div>').join('');
+function hud(){for(const[k]of BARS){const e=$('b_'+k),v=S.st[k];e.style.width=v+'%';e.style.background=v<25?'#e33':v<50?'#eb3':'#4c4'}
+ $('money').innerHTML='💰 '+fmt(S.money)+' | 🏦 '+fmt(S.bank);
+ $('clock').textContent='🕒 '+String(Math.floor(hourNow())).padStart(2,'0')+':'+String(Math.floor(minNow()%60)).padStart(2,'0');
+}
+/* حلقه اصلی */
+let lastT=0;
+function loop(t){const dt=Math.min((t-lastT)/1000||0,.05);lastT=t;NOW=t/1000;
+ updateLight(dt);
+ if(!PAN&&!P.sleep)playerStep(dt);else if(P.sleep){P.sleep-=dt;if(P.sleep<=0)toast('☀️ بیدار شدی!')}
+ needsStep(dt);J.step(dt);
+ for(const n of PEDS){stepPed(n,dt);if(n.sayT>0)n.sayT-=dt}
+ for(const n of NCARS)stepNCar(n,dt);
+ for(const[,r]of NET.rem){r.x+=(r.tx-r.x)*Math.min(1,dt*10);r.z+=(r.tz-r.z)*Math.min(1,dt*10);r.yaw+=(r.tyaw-r.yaw)*Math.min(1,dt*10);r.ph+=r.sp*dt*1.9}
+ netTick(dt);checkSlot();
+ if(banT>0){banT-=dt;if(banT<=0)$('banner').style.display='none'}
+ if(toT>0){toT-=dt;if(toT<=0)$('toast').style.display='none'}
+ if(mySayT>0)mySayT-=dt;
+ pickAct();
+ if(P.task){P.task.t+=dt;const pr=$('prog').firstElementChild;pr.style.width=Math.min(100,P.task.t/P.task.dur*100)+'%';
+  if(P.task.t>=P.task.dur){const fn=P.task.fn;stopTask();fn()}}
+ gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ camUpdate(dt);drawSky();drawGround();
+ for(const m of W.meshes)drawBatch(m);
+ if(P.int>=0){for(const m of WI.meshes)drawBatch(m)}
+ beginDyn();
+ if(P.int<0){
+  for(const n of NCARS)carDraw(n.m,n.x,n.z,n.yaw,n.col,n.wa,0,true,false);
+  for(const n of PEDS)person(n.x,n.z,n.yaw,n.sp,n.ph,n.look);
+  for(const n of J.crims)person(n.x,n.z,n.yaw,n.sp,n.ph,n.look);
+  for(const n of J.pats)person(n.x,n.z,n.yaw,n.sp,n.ph,n.look);
+  for(const[,r]of NET.rem)if(r.car>=0)carDraw(r.car,r.x,r.z,r.yaw,r.cc,0,0,true,false);else person(r.x,r.z,r.yaw,r.sp,r.ph,r.look);
+  for(const c of S.cars)if(P.car<0||S.cars[P.car]!==c)carDraw(c.m,c.x,c.z,c.yaw,c.col,c.wa||0,c.steer||0,false,c.br);
+  if(P.car>=0){const c=S.cars[P.car];carDraw(c.m,c.x,c.z,c.yaw,c.col,c.wa||0,c.steer||0,true,c.br)}
+  else person(P.x,P.z,P.yaw,P.sp,P.ph,S.look,{y:P.y,dirt:1-S.st.cln/100});
+ }else person(P.x,P.z,P.yaw,0,0,S.look);
+ labels();mmDraw();hud();
+ requestAnimationFrame(loop);
+}
+/* راه‌اندازی */
+function boot(online){
+ const nm=$('nm').value.trim()||'مهمان';S.name=nm;
+ $('login').style.display='none';
+ buildCity();mmBase();
+ if(load(nm)){P.x=S.x;P.z=S.z;toast('خوش برگشتی '+nm+'!')}
+ if(online)connect(err=>{if(err){toast(err,6);NET.on=false}});
+ resize();lastT=performance.now();requestAnimationFrame(loop);
+}
+function fillDots(id,arr,def){const e=$(id);e.innerHTML='';arr.forEach((c,i)=>{const d=document.createElement('div');d.className='dot'+(i===def?' on':'');d.style.background=c;d.dataset.c=c;d.onclick=()=>{e.querySelectorAll('.dot').forEach(x=>x.classList.remove('on'));d.classList.add('on')};e.appendChild(d)})}
+fillDots('dsh',SHIRTS,1);fillDots('dsk',SKINS,0);fillDots('dha',HAIRS,0);
+</script></body></html>
